@@ -40,8 +40,8 @@ require (
 	go.podman.io/storage v1.63.0
 	golang.org/x/crypto v0.57.0
 	golang.org/x/term v0.46.0
-	k8s.io/api v0.36.2
-	k8s.io/apimachinery v0.36.2
+	k8s.io/api v0.37.3
+	k8s.io/apimachinery v0.37.3
 	sigs.k8s.io/yaml v1.6.0
 )
 
