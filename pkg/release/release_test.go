@@ -412,6 +412,64 @@ var _ = Describe("Test Release", func() {
 			Expect(err).To(HaveOccurred())
 		})
 	})
+
+	Context("generateOperatorsList", func() {
+		DescribeTable("renders the operators oc-mirror config",
+			func(operators []types.Operator, expectedDefaultChannel string) {
+				r := &release{}
+				result := r.generateOperatorsList(&operators)
+				if expectedDefaultChannel == "" {
+					Expect(result).NotTo(ContainSubstring("defaultChannel"))
+					return
+				}
+				Expect(result).To(ContainSubstring("defaultChannel: " + expectedDefaultChannel))
+			},
+			Entry("no channels specified", []types.Operator{
+				{
+					Catalog: "registry.example.com/catalog:v4.22",
+					IncludeConfig: types.IncludeConfig{
+						Packages: []types.IncludePackage{{Name: "cluster-logging"}},
+					},
+				},
+			}, ""),
+			Entry("single channel sets it as the default channel", []types.Operator{
+				{
+					Catalog: "registry.example.com/catalog:v4.22",
+					IncludeConfig: types.IncludeConfig{
+						Packages: []types.IncludePackage{{
+							Name:     "mtv-operator",
+							Channels: []types.IncludeChannel{{Name: "release-v2.11"}},
+						}},
+					},
+				},
+			}, "release-v2.11"),
+		)
+
+		It("leaves multiple channels without a default channel", func() {
+			r := &release{}
+			operators := []types.Operator{
+				{
+					Catalog: "registry.example.com/catalog:v4.22",
+					IncludeConfig: types.IncludeConfig{
+						Packages: []types.IncludePackage{{
+							Name: "mtv-operator",
+							Channels: []types.IncludeChannel{
+								{Name: "release-v2.10"},
+								{Name: "release-v2.11"},
+							},
+						}},
+					},
+				},
+			}
+			result := r.generateOperatorsList(&operators)
+			Expect(result).NotTo(ContainSubstring("defaultChannel"))
+		})
+
+		It("returns an empty string for nil operators", func() {
+			r := &release{}
+			Expect(r.generateOperatorsList(nil)).To(Equal(""))
+		})
+	})
 })
 
 func TestRelease(t *testing.T) {
