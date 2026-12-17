@@ -409,12 +409,48 @@ func (r *release) generateImagesList(images *[]types.Image) string {
 	return result.String()
 }
 
+// operatorForMirror mirrors types.Operator for oc-mirror config generation, adding
+// fields that are derived at mirror time rather than part of the appliance config input.
+type operatorForMirror struct {
+	Catalog  string             `json:"catalog"`
+	Packages []packageForMirror `json:"packages"`
+}
+
+// packageForMirror mirrors types.IncludePackage, adding DefaultChannel.
+type packageForMirror struct {
+	types.IncludePackage `json:",inline"`
+	DefaultChannel       string `json:"defaultChannel,omitempty"`
+}
+
+// forMirror converts operators into the shape written to the oc-mirror config,
+// explicitly setting DefaultChannel when a package includes a single channel. This
+// avoids an oc-mirror error that occurs when the catalog's default channel does not
+// match the only channel being mirrored.
+func forMirror(operators []types.Operator) []operatorForMirror {
+	result := make([]operatorForMirror, len(operators))
+	for i, op := range operators {
+		packages := make([]packageForMirror, len(op.Packages))
+		for j, pkg := range op.Packages {
+			out := packageForMirror{IncludePackage: pkg}
+			if len(pkg.Channels) == 1 {
+				out.DefaultChannel = pkg.Channels[0].Name
+			}
+			packages[j] = out
+		}
+		result[i] = operatorForMirror{
+			Catalog:  op.Catalog,
+			Packages: packages,
+		}
+	}
+	return result
+}
+
 func (r *release) generateOperatorsList(operators *[]types.Operator) string {
 	if operators == nil {
 		return ""
 	}
 	var result strings.Builder
-	obj, err := yaml.Marshal(operators)
+	obj, err := yaml.Marshal(forMirror(*operators))
 	if err != nil {
 		return ""
 	}
