@@ -22,6 +22,23 @@ type File struct {
 	filesystem  *FileSystem
 }
 
+// clusterList returns the cluster chain of the file. It reuses the chain found earlier
+// as long as that still starts at the file's first cluster and covers the file's size.
+func (fl *File) clusterList() ([]uint32, error) {
+	fl.filesystem.clustersMu.Lock()
+	defer fl.filesystem.clustersMu.Unlock()
+	clusterSize := uint64(fl.filesystem.bytesPerCluster)
+	if len(fl.clusters) > 0 && fl.clusters[0] == fl.clusterLocation && uint64(len(fl.clusters))*clusterSize >= uint64(fl.fileSize) {
+		return fl.clusters, nil
+	}
+	clusters, err := fl.filesystem.getClusterList(fl.clusterLocation)
+	if err != nil {
+		return nil, err
+	}
+	fl.clusters = clusters
+	return clusters, nil
+}
+
 // Stat returns a fs.FileInfo structure describing file
 func (fl *File) Stat() (iofs.FileInfo, error) {
 	return FileInfo{
@@ -41,6 +58,12 @@ func (fl *File) Stat() (iofs.FileInfo, error) {
 func (fl *File) GetClusterChain() ([]uint32, error) {
 	if fl == nil || fl.filesystem == nil {
 		return nil, os.ErrClosed
+	}
+
+	// A file with no content has no clusters: its directory entry records a start
+	// cluster of 0, which is an empty chain rather than a broken one.
+	if fl.fileSize == 0 && fl.clusterLocation == 0 {
+		return []uint32{}, nil
 	}
 
 	fs := fl.filesystem
@@ -112,15 +135,16 @@ func (fl *File) Read(b []byte) (int, error) {
 	size := int(fl.fileSize) - int(fl.offset)
 	maxRead := size
 	file := fs.backend
-	clusters, err := fs.getClusterList(fl.clusterLocation)
-	if err != nil {
-		return totalRead, fmt.Errorf("unable to get list of clusters for file: %v", err)
-	}
-	clusterIndex := 0
 
-	// if there is nothing left to read, just return EOF
+	// if there is nothing left to read, just return EOF. This has to come before
+	// the cluster lookup: an empty file may have no cluster chain to look up.
 	if size <= 0 {
 		return totalRead, io.EOF
+	}
+
+	clusters, err := fl.clusterList()
+	if err != nil {
+		return totalRead, fmt.Errorf("unable to get list of clusters for file: %v", err)
 	}
 
 	// we stop when we hit the lesser of
@@ -130,35 +154,28 @@ func (fl *File) Read(b []byte) (int, error) {
 		maxRead = len(b)
 	}
 
-	// figure out which cluster we start with
-	if fl.offset > 0 {
-		clusterIndex = int(fl.offset / int64(bytesPerCluster))
-		lastCluster := clusters[clusterIndex]
-		// read any partials, if needed
-		remainder := fl.offset % int64(bytesPerCluster)
-		if remainder != 0 {
-			offset := int64(start) + int64(lastCluster-2)*int64(bytesPerCluster) + remainder
-			toRead := int64(bytesPerCluster) - remainder
-			if toRead > int64(len(b)) {
-				toRead = int64(len(b))
-			}
-			_, _ = file.ReadAt(b[0:toRead], offset+fs.start)
-			totalRead += int(toRead)
-			clusterIndex++
+	clusterSize := int64(bytesPerCluster)
+	for totalRead < maxRead {
+		position := fl.offset + int64(totalRead)
+		first := int(position / clusterSize)
+		if first >= len(clusters) {
+			fl.offset += int64(totalRead)
+			return totalRead, fmt.Errorf("file size %d is larger than its cluster chain", fl.fileSize)
 		}
-	}
-
-	for i := clusterIndex; i < len(clusters); i++ {
-		left := maxRead - totalRead
-		toRead := bytesPerCluster
-		if toRead > left {
-			toRead = left
+		within := position % clusterSize
+		left := int64(maxRead - totalRead)
+		last := first
+		for last+1 < len(clusters) && clusters[last+1] == clusters[last]+1 && int64(last+1-first)*clusterSize-within < left {
+			last++
 		}
-		offset := int64(start) + int64(clusters[i]-2)*int64(bytesPerCluster)
-		_, _ = file.ReadAt(b[totalRead:totalRead+toRead], offset+fs.start)
-		totalRead += toRead
-		if totalRead >= maxRead {
-			break
+		toRead := min(int64(last-first+1)*clusterSize-within, left)
+		offset := int64(start) + int64(clusters[first]-2)*clusterSize + within
+		n, err := file.ReadAt(b[totalRead:totalRead+int(toRead)], offset+fs.start)
+		totalRead += n
+		// ReadAt may return io.EOF with a full read, so only a short read is an error
+		if err != nil && n < int(toRead) {
+			fl.offset += int64(totalRead)
+			return totalRead, fmt.Errorf("unable to read file: %v", err)
 		}
 	}
 
@@ -204,6 +221,12 @@ func (fl *File) Write(p []byte) (int, error) {
 	if err != nil {
 		return 0x00, fmt.Errorf("unable to allocate clusters for file: %v", err)
 	}
+	// A file that arrived with no clusters, as other implementations record an
+	// empty file, has to adopt the chain that was just allocated for it.
+	if fl.clusterLocation == 0 && len(clusters) > 0 {
+		fl.clusterLocation = clusters[0]
+	}
+	fs.setClusters(fl.directoryEntry, clusters)
 
 	// update the directory entry size for the file
 	if oldSize != newSize {
@@ -236,18 +259,20 @@ func (fl *File) Write(p []byte) (int, error) {
 		}
 	}
 
-	for i := clusterIndex; i < len(clusters); i++ {
+	for i := clusterIndex; i < len(clusters) && totalWritten < len(p); {
 		left := len(p) - totalWritten
-		toWrite := bytesPerCluster
-		if toWrite > left {
-			toWrite = left
+		last := i
+		for last+1 < len(clusters) && clusters[last+1] == clusters[last]+1 && (last+1-i)*bytesPerCluster < left {
+			last++
 		}
+		toWrite := min((last-i+1)*bytesPerCluster, left)
 		offset := int64(start) + int64(clusters[i]-2)*int64(bytesPerCluster)
 		_, err := writableFile.WriteAt(p[totalWritten:totalWritten+toWrite], offset+fs.start)
 		if err != nil {
 			return totalWritten, fmt.Errorf("unable to write to file: %v", err)
 		}
 		totalWritten += toWrite
+		i = last + 1
 	}
 
 	fl.offset += int64(totalWritten)
