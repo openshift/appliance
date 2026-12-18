@@ -32,8 +32,8 @@ var _ = Describe("Test InteractiveFlow Ignition", func() {
 		}
 	})
 
-	It("Default additional files", func() {
-		i := *NewInteractiveFlowIgnition("4.20.5")
+	It("Default additional files with system-manifests", func() {
+		i := *NewInteractiveFlowIgnition("4.20.5", systemManifestsPath)
 		i.AppendToIgnition(ign)
 		Expect(ign.Storage.Files).To(HaveLen(3))
 
@@ -48,9 +48,25 @@ var _ = Describe("Test InteractiveFlow Ignition", func() {
 		}
 	})
 
+	It("Default additional files with extra-manifests", func() {
+		i := *NewInteractiveFlowIgnition("4.20.5", extraManifestsPath)
+		i.AppendToIgnition(ign)
+		Expect(ign.Storage.Files).To(HaveLen(3))
+
+		for _, f := range []string{
+			"/etc/assisted/interactive-ui",
+			"/etc/assisted/no-config-image",
+			"/etc/assisted/extra-manifests/internalreleaseimage.yaml",
+		} {
+			data, err := ignitionGetFileData(ign, f)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(data).NotTo(BeNil())
+		}
+	})
+
 	DescribeTable("Release names",
 		func(bundleVersion string, expectedReleaseStr string) {
-			i := *NewInteractiveFlowIgnition(bundleVersion)
+			i := *NewInteractiveFlowIgnition(bundleVersion, systemManifestsPath)
 			i.AppendToIgnition(ign)
 
 			data, err := ignitionGetFileData(ign, "/etc/assisted/system-manifests/internalreleaseimage.yaml")
@@ -86,26 +102,29 @@ var _ = Describe("Test InteractiveFlow Ignition", func() {
 // RecoveryIgnition behavior: interactive flow is appended to Bootstrap (not Unconfigured),
 // so it appears in Bootstrap and Merged but not in Unconfigured.
 var _ = Describe("RecoveryIgnition interactive flow placement", func() {
-	interactiveFlowPaths := []string{
-		"/etc/assisted/interactive-ui",
-		"/etc/assisted/no-config-image",
-		"/etc/assisted/system-manifests/internalreleaseimage.yaml",
-	}
+	DescribeTable("places interactive flow files in Bootstrap using the given manifests path",
+		func(manifestsPath string) {
+			interactiveFlowPaths := []string{
+				"/etc/assisted/interactive-ui",
+				"/etc/assisted/no-config-image",
+				manifestsPath + "/internalreleaseimage.yaml",
+			}
 
-	It("places interactive flow files in Bootstrap and Merged, not in Unconfigured", func() {
-		unconfigured := types.Config{Storage: types.Storage{}}
+			unconfigured := types.Config{Storage: types.Storage{}}
+			bootstrap := types.Config{Storage: types.Storage{}}
+			NewInteractiveFlowIgnition("4.20.5", manifestsPath).AppendToIgnition(&bootstrap)
+
+			for _, p := range interactiveFlowPaths {
+				Expect(hasStorageFile(unconfigured, p)).To(BeFalse(), "interactive flow file %q should not be in Unconfigured", p)
+				Expect(hasStorageFile(bootstrap, p)).To(BeTrue(), "interactive flow file %q should be in Bootstrap", p)
+			}
+		},
+		Entry("system-manifests", systemManifestsPath),
+		Entry("extra-manifests", extraManifestsPath),
+	)
+
+	It("leaves Bootstrap without interactive flow when nothing is appended", func() {
 		bootstrap := types.Config{Storage: types.Storage{}}
-		NewInteractiveFlowIgnition("4.20.5").AppendToIgnition(&bootstrap)
-
-		for _, p := range interactiveFlowPaths {
-			Expect(hasStorageFile(unconfigured, p)).To(BeFalse(), "interactive flow file %q should not be in Unconfigured", p)
-			Expect(hasStorageFile(bootstrap, p)).To(BeTrue(), "interactive flow file %q should be in Bootstrap", p)
-		}
-	})
-
-	It("leaves Bootstrap and Merged without interactive flow when nothing is appended", func() {
-		bootstrap := types.Config{Storage: types.Storage{}}
-		// No AppendToIgnition (simulates EnableInteractiveFlow false)
 		Expect(hasStorageFile(bootstrap, "/etc/assisted/interactive-ui")).To(BeFalse())
 	})
 })

@@ -11,6 +11,7 @@ import (
 
 	"github.com/coreos/ignition/v2/config/util"
 	"github.com/go-openapi/swag/conv"
+	goversion "github.com/hashicorp/go-version"
 	"github.com/pkg/errors"
 
 	igntypes "github.com/coreos/ignition/v2/config/v3_2/types"
@@ -89,14 +90,33 @@ type BootstrapIgnition struct {
 	manifestsPath string
 }
 
-// manifestsPathFor returns the directory for the cluster manifests: system-manifests
-// in the interactive flow, so assisted-service loads them as system manifests, and
-// extra-manifests otherwise.
-func manifestsPathFor(enableInteractiveFlow *bool) string {
-	if conv.Value(enableInteractiveFlow) {
+// manifestsPathFor returns the directory for the cluster manifests.
+// OCP >= 5.1 with interactive flow uses system-manifests (assisted-service
+// loads them via SYSTEM_MANIFESTS_DIR). Older versions fall back to
+// extra-manifests, which are uploaded to assisted-service via the REST API.
+func manifestsPathFor(enableInteractiveFlow *bool, ocpVersion string) string {
+	if conv.Value(enableInteractiveFlow) && supportsSystemManifests(ocpVersion) {
 		return systemManifestsPath
 	}
 	return extraManifestsPath
+}
+
+// supportsSystemManifests reports whether the given OCP version supports
+// assisted-service loading manifests from SYSTEM_MANIFESTS_DIR.
+func supportsSystemManifests(ocpVersion string) bool {
+	ver := ocpVersion
+	if idx := strings.Index(ver, "-"); idx != -1 {
+		ver = ver[:idx]
+	}
+	v, err := goversion.NewVersion(ver)
+	if err != nil {
+		return false
+	}
+	min, err := goversion.NewVersion(consts.MinOcpVersionForSystemManifests)
+	if err != nil {
+		return false
+	}
+	return v.GreaterThanOrEqual(min)
 }
 
 var _ asset.Asset = (*BootstrapIgnition)(nil)
@@ -127,7 +147,7 @@ func (i *BootstrapIgnition) Generate(ctx context.Context, dependencies asset.Par
 	registriesConf := &registry.RegistriesConf{}
 	installIgnition := &InstallIgnition{}
 	dependencies.Get(envConfig, applianceConfig, extraManifests, registriesConf, installIgnition)
-	i.manifestsPath = manifestsPathFor(applianceConfig.Config.EnableInteractiveFlow)
+	i.manifestsPath = manifestsPathFor(applianceConfig.Config.EnableInteractiveFlow, applianceConfig.Config.OcpRelease.Version)
 
 	// Determine if we're using the OCP registry (for the podman run command)
 	useOcpRegistry := reg.ShouldUseOcpRegistry(envConfig, applianceConfig)
@@ -171,9 +191,12 @@ func (i *BootstrapIgnition) Generate(ctx context.Context, dependencies asset.Par
 	coreosImagePath := envConfig.FindInCache(coreosImagePattern)
 
 	// Add bootstrap scripts to ignition
+	uploadExtraManifests := conv.Value(applianceConfig.Config.EnableInteractiveFlow) &&
+		!supportsSystemManifests(applianceConfig.Config.OcpRelease.Version)
 	templateData := templates.GetBootstrapIgnitionTemplateData(
 		envConfig.IsLiveISO,
 		conv.Value(applianceConfig.Config.EnableInteractiveFlow),
+		uploadExtraManifests,
 		applianceConfig.Config.OcpRelease,
 		string(installIgnitionConfig),
 		coreosImagePath,
