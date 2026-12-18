@@ -94,11 +94,13 @@ func (i *RecoveryIgnition) Generate(_ context.Context, dependencies asset.Parent
 			return err
 		}
 
-		ifi := NewInteractiveFlowIgnition(bundleVersion)
+		ifi := NewInteractiveFlowIgnition(bundleVersion, bootstrapIgnition.manifestsPath)
 		ifi.AppendToIgnition(&bootstrapIgnition.Config)
 
-		if err := validateSystemManifests(&bootstrapIgnition.Config, systemManifestsPath); err != nil {
-			return err
+		if bootstrapIgnition.manifestsPath == systemManifestsPath {
+			if err := validateSystemManifests(&bootstrapIgnition.Config, systemManifestsPath); err != nil {
+				return err
+			}
 		}
 	}
 

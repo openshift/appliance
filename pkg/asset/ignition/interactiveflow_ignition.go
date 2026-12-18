@@ -10,17 +10,22 @@ import (
 )
 
 // interactiveFlowIgnition takes care of generating the additional
-// igntion files required to support the interactive flow.
+// ignition files required to support the interactive flow.
 type interactiveFlowIgnition struct {
 	// bundleVersion is the release version used to name the release bundle, as
 	// returned by release.BundleVersion. The same value names the bundle pushed
 	// to the registry in the data ISO.
 	bundleVersion string
+	// manifestsPath is where manifests are written (system-manifests or extra-manifests).
+	manifestsPath string
 }
 
-func NewInteractiveFlowIgnition(bundleVersion string) *interactiveFlowIgnition {
+// NewInteractiveFlowIgnition creates an interactiveFlowIgnition that writes
+// IRI manifests to manifestsPath.
+func NewInteractiveFlowIgnition(bundleVersion, manifestsPath string) *interactiveFlowIgnition {
 	return &interactiveFlowIgnition{
 		bundleVersion: bundleVersion,
+		manifestsPath: manifestsPath,
 	}
 }
 
@@ -51,8 +56,6 @@ spec:
   - name: %s
 `, ocpBundleStr)
 
-	// The installer raises the min storage when it finds this file in system-manifests
-	// (openshift/installer#11124).
-	iriFile := ignition.FileFromString(filepath.Join(systemManifestsPath, "internalreleaseimage.yaml"), "root", 0644, iriContent)
+	iriFile := ignition.FileFromString(filepath.Join(i.manifestsPath, "internalreleaseimage.yaml"), "root", 0644, iriContent)
 	ign.Storage.Files = append(ign.Storage.Files, iriFile)
 }
