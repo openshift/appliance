@@ -1,4 +1,77 @@
 # Changelog
+## [v0.12.21](https://github.com/itchyny/gojq/compare/v0.12.20..v0.12.21) (2026-12-15)
+* fix `import` and `include` directives to accept an array of search paths,
+  and not to fall back to the library paths when search paths are specified
+* fix circular module imports to report an error instead of stack overflow
+* fix comparison of large integers and floats to compare exactly,
+  including in `contains` and `inside` functions
+* fix update-assignment operator on slice paths to avoid cyclic values
+* fix assignment operators extending a slice not to overwrite following elements
+* fix assignment operators, `del`, `delpaths`, and `map_values` functions
+  not to modify unrelated values on address reuse
+* fix data race in `delpaths` function when running queries concurrently on the same value
+* fix value arguments of function declarations not to be referable as filters
+* fix format strings to be allowed in object keys and indexing
+* fix `transpose` function to treat null elements as empty arrays
+* fix `isfinite` function to return false for NaN
+* fix `fdim` function to return zero for equal infinities
+* fix `implode` function to emit an error on NaN codepoints
+* fix `@base64d` format to reject characters after padding
+* fix `capture`, `sub`, and `gsub` functions with duplicate group names
+* fix date and time functions to round fractional seconds to the nearest nanosecond
+* fix `halt_error` function not to exit successfully with codes like 256 and NaN
+* fix error excerpt to keep a valid U+FFFD at the end of the line
+* fix write errors of output separators to be reported
+* support `--indent -1` option to use tabs for indentation
+* improve performance of `match`, `splits`, `sub`, `gsub`, `index`, `rindex`,
+  `indices`, and `tostring` functions
+
+## [v0.12.20](https://github.com/itchyny/gojq/compare/v0.12.19..v0.12.20) (2026-11-01)
+* implement `gojq.ToInt` and `gojq.ToFloat64` for converting number values
+* fix destructuring alternative operator (`?//`) to reset variables of
+  later alternatives, and to propagate `break` and `halt` errors
+* fix update-assignment operator against object with overlapping paths
+* fix `delpaths` function to delete ancestor paths before descendant paths
+* fix `getpath` function against string input
+* fix indexing and slicing a number literal written after a unary operator
+* fix slice indices of floating point numbers for jq compatibility
+* fix date and time functions against fractional, non-finite, and out of range numbers
+* fix `strptime` function to accept the zero time instant
+* fix `match`, `test`, and `capture` functions to support array arguments
+* fix `match` function to report an empty match after a non-empty one
+* fix `split/1` function against empty input string
+* fix math functions against large number literals like `1e1000`
+* fix `jn/2` and `yn/2` functions to avoid long recurrence on large orders
+* fix `abs` function against non-numbers for jq compatibility
+* fix `isnan` function to return false for non-numbers for jq compatibility
+* fix `halt_error` function not to print a newline after non-string values
+* fix `--argjson` and `--jsonargs` options to reject empty and multiple JSON values
+* fix `--stream` option error message against unterminated input
+* fix JSON parse error message after a large value in non-seekable input like stdin
+* fix offset of YAML parse error on multi-byte characters
+* fix panic on continuing iteration after an invalid path error
+* fix data race on input iterator when running code concurrently
+* fix `add` function to handle a nil map and slice as the first value
+* support destructuring alternative operator (`?//`) in `reduce` and `foreach` syntax
+* allow optional operator followed by alternative operator without spaces (`.a?//1`)
+* improve performance of function calls by avoiding copies of scope values,
+  and path tracking in `path`, `paths`, `|=`, and `del` by reducing allocations
+
+## [v0.12.19](https://github.com/itchyny/gojq/compare/v0.12.18..v0.12.19) (2026-04-01)
+* fix `gsub` and `sub` when the replacement emits multiple values
+* fix `fmax`, `fmin`, `modf` functions against NaN and infinities
+* fix `join/1` to use `add/0` implementation and handle null separator
+* fix `del` and `delpaths` on null to emit null
+* fix arithmetic operations on the minimum integer
+* fix `significand` function against subnormal numbers
+* fix handling of `--` in cli flag parsing for jq compatibility
+* fix `flatten/1` to emit error when the depth is NaN
+* fix array slice update to validate index types
+* fix string repetition boundary check to match jq behavior
+* implement `splits/2` using `match/2` for better jq compatibility
+* implement `to_entries` and `from_entries` in jq for simplicity
+* improve performance of regexp functions by caching compiled regexps
+
 ## [v0.12.18](https://github.com/itchyny/gojq/compare/v0.12.17..v0.12.18) (2025-12-02)
 * implement `trimstr/1`, `toboolean/0` function
 * fix `last/1` to be included in `builtins/0`
