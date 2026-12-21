@@ -179,6 +179,7 @@ func convertOperators(openshiftVersion string, olmOps []isobuilderconfig.OLMOper
 		pkg := types.IncludePackage{Name: op.Name}
 		if op.Channel != "" {
 			pkg.Channels = []types.IncludeChannel{{Name: op.Channel}}
+			pkg.DefaultChannel = op.Channel
 		}
 		if op.Version != "" {
 			pkg.IncludeBundle = types.IncludeBundle{MinVersion: op.Version}

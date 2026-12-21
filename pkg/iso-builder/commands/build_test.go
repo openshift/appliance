@@ -309,3 +309,35 @@ func TestConvertToApplianceConfigAgentPullSecret(t *testing.T) {
 		t.Errorf("expected AgentPullSecret %q, got %q", cfg.PullSecret, appCfg.AgentPullSecret)
 	}
 }
+
+func TestConvertOperatorsChannels(t *testing.T) {
+	cases := []struct {
+		name               string
+		op                 isobuilderconfig.OLMOperator
+		wantChannels       []types.IncludeChannel
+		wantDefaultChannel string
+	}{
+		{
+			name: "no channel keeps the package default",
+			op:   isobuilderconfig.OLMOperator{Name: "pkg"},
+		},
+		{
+			name:               "channel is also the default channel",
+			op:                 isobuilderconfig.OLMOperator{Name: "pkg", Channel: "fast-1.10"},
+			wantChannels:       []types.IncludeChannel{{Name: "fast-1.10"}},
+			wantDefaultChannel: "fast-1.10",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ops := convertOperators("4.22", []isobuilderconfig.OLMOperator{tc.op})
+			pkg := (*ops)[0].Packages[0]
+			if len(pkg.Channels) != len(tc.wantChannels) || (len(tc.wantChannels) > 0 && pkg.Channels[0] != tc.wantChannels[0]) {
+				t.Errorf("channels = %v, want %v", pkg.Channels, tc.wantChannels)
+			}
+			if pkg.DefaultChannel != tc.wantDefaultChannel {
+				t.Errorf("defaultChannel = %q, want %q", pkg.DefaultChannel, tc.wantDefaultChannel)
+			}
+		})
+	}
+}

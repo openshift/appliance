@@ -104,6 +104,9 @@ type IncludePackage struct {
 	Name string `json:"name" yaml:"name"`
 	// Channels to include.
 	Channels []IncludeChannel `json:"channels,omitempty" yaml:"channels,omitempty"`
+	// DefaultChannel overrides the package default channel, required when the
+	// default one is filtered out by Channels.
+	DefaultChannel string `json:"defaultChannel,omitempty" yaml:"defaultChannel,omitempty"`
 
 	// All channels containing these bundles are parsed for an upgrade graph.
 	IncludeBundle `json:",inline"`
