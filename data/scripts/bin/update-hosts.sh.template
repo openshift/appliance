@@ -19,6 +19,12 @@ curl_assisted_service() {
         -H "accept: application/json"
     )
 
+    # Present only on releases where assisted-service serves HTTPS
+    local service_ca=/etc/assisted-service/service-ca-cert.crt
+    if [[ -f "${service_ca}" ]]; then
+        headers+=(--cacert "${service_ca}")
+    fi
+
     [[ "$method" == "POST" || "$method" == "PATCH" ]] && headers+=(-H "Content-Type: application/json")
 
     curl "${headers[@]}" -X "${method}" "${additional_options[@]}" "${baseURL}${endpoint}"
