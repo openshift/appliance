@@ -87,7 +87,10 @@ func GetPinnedImageSetTemplateData(images, role string) interface{} {
 	}
 }
 
-func GetBootstrapIgnitionTemplateData(isLiveISO, enableInteractiveFlow bool, ocpReleaseImage types.ReleaseImage, installIgnitionConfig, coreosImagePath, rendezvousHostEnvPlaceholder string) interface{} {
+// GetBootstrapIgnitionTemplateData returns the template data for bootstrap ignition scripts.
+// uploadExtraManifests controls whether update-hosts.sh uploads manifests from
+// extra-manifests to assisted-service via the REST API (required for OCP < 5.1).
+func GetBootstrapIgnitionTemplateData(isLiveISO, enableInteractiveFlow, uploadExtraManifests bool, ocpReleaseImage types.ReleaseImage, installIgnitionConfig, coreosImagePath, rendezvousHostEnvPlaceholder string) interface{} {
 	releaseImageArr := []map[string]any{
 		{
 			"openshift_version": ocpReleaseImage.Version,
@@ -112,6 +115,7 @@ func GetBootstrapIgnitionTemplateData(isLiveISO, enableInteractiveFlow bool, ocp
 		IsBootstrapStep              bool
 		IsLiveISO                    bool
 		EnableInteractiveFlow        bool
+		UploadExtraManifests         bool
 		InstallIgnitionConfig        string
 		RendezvousHostEnvPlaceholder string
 
@@ -123,6 +127,7 @@ func GetBootstrapIgnitionTemplateData(isLiveISO, enableInteractiveFlow bool, ocp
 		IsBootstrapStep:              true,
 		IsLiveISO:                    isLiveISO,
 		EnableInteractiveFlow:        enableInteractiveFlow,
+		UploadExtraManifests:         uploadExtraManifests,
 		InstallIgnitionConfig:        installIgnitionConfig,
 		RendezvousHostEnvPlaceholder: rendezvousHostEnvPlaceholder,
 

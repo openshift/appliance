@@ -44,6 +44,30 @@ until [[ -n ${cluster_id} ]]; do
 done
 echo "Fetched cluster-id: $cluster_id"
 
+{{- if .UploadExtraManifests}}
+# Upload extra manifests to assisted-service (OCP < 5.1 does not support SYSTEM_MANIFESTS_DIR)
+extraManifestsDir="/etc/assisted/extra-manifests"
+for file in "$extraManifestsDir"/*.yaml "$extraManifestsDir"/*.yml; do
+    [ -e "$file" ] || continue
+
+    filename=$(basename "${file}")
+    encoded_content=$(base64 -w 0 "${file}")
+    max_attempts=3
+    for ((attempt=1; attempt<=max_attempts; attempt++)); do
+        echo "Registering extra manifest ${file} (attempt ${attempt}/${max_attempts})"
+        if curl_assisted_service "/clusters/${cluster_id}/manifests" \
+                POST --fail -d "{\"folder\": \"openshift\", \"file_name\": \"${filename}\", \"content\": \"${encoded_content}\"}"; then
+            break
+        fi
+        if [[ $attempt -eq $max_attempts ]]; then
+            echo "Failed to register manifest ${file} after ${max_attempts} attempts"
+            exit 1
+        fi
+        sleep 2
+    done
+done
+{{- end}}
+
 # Updating hosts can be done before starting the installation
 until [[ $cluster_status == "preparing-for-installation" ]]; do
     cluster_status=$(curl_assisted_service "/clusters/${cluster_id}" | jq -r .status)
