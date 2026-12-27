@@ -57,12 +57,13 @@ for file in "$extraManifestsDir"/*.yaml "$extraManifestsDir"/*.yml; do
     [ -e "$file" ] || continue
 
     filename=$(basename "${file}")
-    encoded_content=$(base64 -w 0 "${file}")
     max_attempts=3
     for ((attempt=1; attempt<=max_attempts; attempt++)); do
         echo "Registering extra manifest ${file} (attempt ${attempt}/${max_attempts})"
-        if curl_assisted_service "/clusters/${cluster_id}/manifests" \
-                POST --fail -d "{\"folder\": \"openshift\", \"file_name\": \"${filename}\", \"content\": \"${encoded_content}\"}"; then
+        # Stream the body from stdin: a single curl argument is limited to 128 KiB, which large manifests (e.g. CRDs) exceed
+        if base64 -w 0 "${file}" \
+                | jq -Rsc --arg name "${filename}" '{folder: "openshift", file_name: $name, content: .}' \
+                | curl_assisted_service "/clusters/${cluster_id}/manifests" POST --fail -d @-; then
             break
         fi
         if [[ $attempt -eq $max_attempts ]]; then
@@ -92,8 +93,8 @@ until [[ $cluster_status == "preparing-for-installation" ]]; do
         fi
 
         # Update host's ignition (used when booting from the installation disk after bootstrap)
-        curl_assisted_service "/infra-envs/${INFRA_ENV_ID}/hosts/${id}/ignition" \
-            PATCH -d '{"config": '"${ignition}"'}'
+        echo '{"config": '"${ignition}"'}' \
+            | curl_assisted_service "/infra-envs/${INFRA_ENV_ID}/hosts/${id}/ignition" PATCH -d @-
         hosts[$id]=true
         echo "Updated ignition of host: ${id}"
     done
