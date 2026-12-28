@@ -57,11 +57,12 @@ for file in "$extraManifestsDir"/*.yaml "$extraManifestsDir"/*.yml; do
     [ -e "$file" ] || continue
 
     filename=$(basename "${file}")
+    encoded_content=$(base64 -w 0 "${file}")
     max_attempts=3
     for ((attempt=1; attempt<=max_attempts; attempt++)); do
         echo "Registering extra manifest ${file} (attempt ${attempt}/${max_attempts})"
         # Stream the body from stdin: a single curl argument is limited to 128 KiB, which large manifests (e.g. CRDs) exceed
-        if base64 -w 0 "${file}" \
+        if printf '%s' "${encoded_content}" \
                 | jq -Rsc --arg name "${filename}" '{folder: "openshift", file_name: $name, content: .}' \
                 | curl_assisted_service "/clusters/${cluster_id}/manifests" POST --fail -d @-; then
             break
